@@ -1,6 +1,9 @@
+import { backend_port, ip } from "../config.js";
+
 const ctx = document.getElementById("he");
 const chartServerId = new URLSearchParams(window.location.search).get("id");
-const statsURL = `http://127.0.0.1:8000/stats/${chartServerId}?minutes=5`;
+
+const statsURL = `http://${ip}:${backend_port}/stats/${chartServerId}?minutes=5`;
 
 let chart = null;
 

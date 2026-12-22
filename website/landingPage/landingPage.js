@@ -1,9 +1,8 @@
-const stats = "/stats";
-const apiBase = "http://127.0.0.1:8000";
+import { api, clientID, frontend, status } from "../config.js";
 
 async function getData() {
     try {
-        const response = await fetch(apiBase + stats);
+        const response = await fetch(api + status);
         if (!response.ok) {
             console.log("Error");
         }
@@ -20,4 +19,20 @@ async function getData() {
     }
 }
 
+
+function replaceValues()
+{
+    const dashboardButton = document.getElementById("dashboardButton");
+    const inviteBotButton = document.getElementById("inviteBot");
+
+    if (!dashboardButton || !inviteBotButton)
+        return;
+
+    dashboardButton.href = frontend + "/website/dashboard/dashboard.html";
+    inviteBotButton.href = clientID
+}
+replaceValues();
 getData();
+
+
+

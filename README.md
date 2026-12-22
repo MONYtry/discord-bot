@@ -103,6 +103,7 @@ git clone https://github.com/MONYtry/discord-bot.git
 🏗️ 2. Create an .env File
 ```
 Create an file (.env) and paste in placeholder variables after that change the Values to you're needs!
+Make sure to setup the bot within the discord-development-portal in the right order!
 Example: DISCORD_TOKEN=your_token_here
 ```
 > [!CAUTION]

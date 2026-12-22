@@ -1,10 +1,7 @@
-const stats = "/stats";
-const auth = "/auth"
-const apiBase = "http://127.0.0.1:8000";
-
+import { api, status, auth, callback, clientID } from "../config.js";
 
 async function loadProfile() {
-    const response = await fetch(apiBase + auth + "/me", {
+    const response = await fetch(api + auth + "/me", {
         credentials: "include"
     });
     
@@ -39,7 +36,7 @@ async function loadProfile() {
 
 
 async function loadGuilds() {
-    const response = await fetch(apiBase + auth + "/guilds", {
+    const response = await fetch(api + auth + "/guilds", {
         credentials: "include"
     });
 
@@ -72,7 +69,7 @@ async function loadGuilds() {
 }
 
 async function logout() {
-    await fetch(apiBase + auth + "/logout", { method: "POST", credentials: "include" });
+    await fetch(api + auth + "/logout", { method: "POST", credentials: "include" });
     
     console.log("Erfolgreich abgemeldet!");
     document.getElementById("profile").replaceChildren();
@@ -90,3 +87,16 @@ async function refreshProfile() {
 }
 
 refreshProfile();
+
+
+function changeValues()
+{
+    const loginButton = document.getElementById("loginButton");
+    const addBot = document.getElementById("addBot");
+    if (!addBot || !loginButton)
+        return;
+
+    loginButton.href = api + "/auth/login";
+    addBot.href = clientID;
+}
+changeValues();

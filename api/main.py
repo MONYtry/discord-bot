@@ -37,8 +37,9 @@ CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET")
 REDIRECT_URI = os.getenv("DISCORD_REDIRECT_URI")
 SESSION_SECRET = os.getenv("SESSION_SECRET")
 
+FRONTEND_PORT = os.getenv("FRONTEND_PORT")
 FRONTEND_URL = os.getenv("FRONTEND_URL")
-BACKEND_URL = os.getenv("BACKEND_URL","http://127.0.0.1:8000")
+BACKEND_URL = os.getenv("BACKEND_URL","http://127.0.0.1:8800")
 
 app = FastAPI()
 
@@ -47,15 +48,21 @@ app.add_middleware(
     secret_key=SESSION_SECRET,
     same_site="lax",
     max_age=3600,
-    # Nur lokal
     https_only=False
 )
 
-app.add_middleware(CORSMiddleware,
-                   allow_origins=[FRONTEND_URL],
-                   allow_methods=["GET", "POST"],
-                   allow_headers=["*"],
-                   allow_credentials=True)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        f"{FRONTEND_URL}",
+        f"http://127.0.0.1:{FRONTEND_PORT}",
+        f"http://localhost:{FRONTEND_PORT}"
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+    allow_credentials=True
+)
+
 
 bot = None
 start_time = None

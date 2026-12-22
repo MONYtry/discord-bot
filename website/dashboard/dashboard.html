@@ -3,6 +3,8 @@
 </head>
 
 <body>
+    <script src="../dashboard/dashboard.js" defer type="module"></script>
+
     <!-- Die hier gelisteten Elemente werden durch JS befüllt!-->
     <div id="guilds"></div>
     <p id="loginState"></p>
@@ -11,13 +13,12 @@
     
     <!-- Buttons-->
     <div class="actions">
-        <a class="btn primary" href="http://127.0.0.1:8000/auth/login">Login</a>
-        <a class="btn primary" href="https://discord.com/oauth2/authorize?client_id=1540396012085190836">Add Bot</a>
+        <a class="btn primary" href="https://github.com/MONYtry" id="loginButton">Login</a>
+        <a class="btn primary" href="https://github.com/MONYtry" id="addBot">Add Bot</a>
         
         <button class="btn" onclick="logout()">Logout</button>
         <button class="btn" onclick="refreshProfile()">Refresh</button>
     </div>
 
     <footer>Made by <a href="https://github.com/MONYtry">MONY</a> </footer>
-    <script src="../dashboard/dashboard.js" defer></script>
 </body>

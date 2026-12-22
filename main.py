@@ -34,7 +34,7 @@ class MyBot(commands.Bot):
         await self.load_extension("cogs.support")
         await self.load_extension("cogs.apply")
         await self.load_extension("cogs.moderation")
-        await self.load_extension("cogs.reactionroles")
+        await self.load_extension("cogs.reactionRoles")
         await self.load_extension("cogs.automoderation")
         await self.load_extension("cogs.timer")
         await self.load_extension("cogs.teamlist")

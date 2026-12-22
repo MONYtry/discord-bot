@@ -1,7 +1,6 @@
-const apiBaseBackend = "http://127.0.0.1:8000";
-const apiBaseFrontend = "http://127.0.0.1:5500";
+import { api, frontend, ip } from "../config.js";
 
-const redirectPage = apiBaseFrontend + "/website/userServer/landingPage/ladingPage.html";
+const redirectPage = frontend + "/website/userServer/landingPage/ladingPage.html";
 
 // Holt sich die ID aus der URL 
 const serverId = new URLSearchParams(window.location.search).get("id");
@@ -12,7 +11,7 @@ async function getServer() {
         checkServerID();
 
         // Holt sich eine Antwort
-        const response = await fetch(apiBaseBackend + "/auth/guilds", {
+        const response = await fetch(api + "/auth/guilds", {
             credentials: "include"
         });
 
@@ -81,7 +80,7 @@ async function getSettings()
         checkServerID();
      
         // Sendet Anfrage
-        const response = await fetch(apiBaseBackend + "/servers/" + serverId + "/settings",
+        const response = await fetch(api + "/servers/" + serverId + "/settings",
             {
                 // Methode = Get <= (Holen von Infomationen)
                 method: "GET",
@@ -180,7 +179,7 @@ async function saveSettings()
     console.log("----- DEVELOPMENT-INFOMATION'S -----");
     
     const response = await fetch(
-        apiBaseBackend + "/servers/" + serverId + "/settings",
+        api + "/servers/" + serverId + "/settings",
         {
             // Method POST = (Senden von Infomationen)
             method: "POST",
@@ -229,4 +228,14 @@ async function saveSettings()
         alert("Speichern fehlgeschlagen: " + response.status);
     }
 }
+
+function setupEvents()
+{
+    const saveButton = document.getElementById("saveButton");
+    if (!saveButton) return;
+    saveButton.addEventListener("click", () =>{
+        saveSettings();
+    });
+}
+setupEvents();
 getServer();
