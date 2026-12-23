@@ -10,3 +10,7 @@ export const backend_port = "8800";
 export const status = "/stats";
 export const auth = "/auth"
 export const callback = "/auth/callback";
+
+export const MESSAGE_LOG = "[LOG]";
+export const MESSAGE_ERROR = "[LOG]";
+export const ELEMENT_NOT_FOUND = "Es ist ein kritischer Fehler aufgetreten (Kontaktiere einen Administrator!)";

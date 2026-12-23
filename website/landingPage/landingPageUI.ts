@@ -1,10 +1,11 @@
 // Holt sich Elemente
 const lightbox = document.getElementById("lightbox");
-const lightboxImg = document.getElementById("lightbox-img");
+const lightboxImg = document.getElementById("lightbox-img") as HTMLImageElement;
 
-function onImageClick(img) {
+function onImageClick(img: HTMLImageElement) {
     console.log("User presed the Image!");
-
+    if (!lightboxImg || !lightbox)
+        return;
     // Übernimmt Bild-Quelle
     lightboxImg.src = img.src;
     // Übernimmt Alt-Text
@@ -15,5 +16,7 @@ function onImageClick(img) {
 
 function closeLightbox() {
     // Entfernt das Bild
+    if (!lightbox)
+        return;
     lightbox.style.display = "none";
 }
