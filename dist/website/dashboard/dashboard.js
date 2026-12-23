@@ -38,8 +38,10 @@ async function loadGuilds() {
     }
     const guilds = await response.json();
     const profile = document.getElementById("guildsElement");
-    if (!profile)
+    if (!profile) {
+        console.log(`${MESSAGE_ERROR} ${ELEMENT_NOT_FOUND}`);
         return;
+    }
     // Geht durch alle Server
     for (const guild of guilds) {
         const card = document.createElement("div");
@@ -81,8 +83,22 @@ async function refreshProfile() {
     guilds.replaceChildren();
     profile.replaceChildren();
     console.log(`${MESSAGE_LOG} Profil wurde neugeladen!`);
-    if (!await loadProfile())
+    if (!await loadProfile()) {
         console.log(`${MESSAGE_ERROR} Profil konnte nicht geladen werden`);
+        const refreshButton = document.getElementById("refreshButton");
+        refreshButton?.remove();
+    }
+    else {
+        const refreshButton = document.createElement("button");
+        refreshButton.classList = "btn";
+        refreshButton.textContent = "Refresh";
+        refreshButton.id = "refreshButton";
+        refreshButton.addEventListener("click", () => {
+            refreshProfile();
+        });
+        const parent = document.getElementById("actions");
+        parent?.appendChild(refreshButton);
+    }
 }
 function hookEvents() {
     const loginButton = document.getElementById("loginButton");

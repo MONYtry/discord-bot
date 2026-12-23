@@ -1,4 +1,4 @@
-import { api, status, auth, callback, clientID, MESSAGE_LOG, MESSAGE_ERROR, ELEMENT_NOT_FOUND } from "../config.js";
+import { api, auth, clientID, MESSAGE_LOG, MESSAGE_ERROR, ELEMENT_NOT_FOUND } from "../config.js";
 
 async function loadProfile() {
     const response = await fetch(api + auth + "/me", {
@@ -58,7 +58,6 @@ async function loadGuilds() {
         return;
     }
 
-
     // Geht durch alle Server
     for (const guild of guilds) {
 
@@ -116,8 +115,27 @@ async function refreshProfile() {
 
     console.log(`${MESSAGE_LOG} Profil wurde neugeladen!`);
     if (!await loadProfile())
+    {
         console.log(`${MESSAGE_ERROR} Profil konnte nicht geladen werden`);
+        const refreshButton = document.getElementById("refreshButton");
+        refreshButton?.remove();
+    }
+    else
+    {
+        const refreshButton = document.createElement("button");
+        refreshButton.classList = "btn";
+        refreshButton.textContent = "Refresh";
+        refreshButton.id = "refreshButton";
+        refreshButton.addEventListener("click", () => {
+            refreshProfile();
+        });
+
+        const parent = document.getElementById("actions");
+        parent?.appendChild(refreshButton);
+    }
 }
+
+
 
 function hookEvents()
 {

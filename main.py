@@ -14,11 +14,9 @@ TOKEN = os.getenv("DISCORD_TOKEN")
 IP = os.getenv("IP")
 PORT = os.getenv("PORT")
 
-
 intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
-
 
 class MyBot(commands.Bot):
     # setup_hook <- Spezial Function von Discord aus
@@ -50,7 +48,6 @@ bot = MyBot(command_prefix="!",
 
 @bot.event
 async def on_ready():
-
     placeholder = "―" * 2
     print(
         f"{placeholder}\n"
@@ -67,10 +64,10 @@ if not TOKEN:
     raise RuntimeError("DISCORD_TOKEN fehlt in der .env-Datei!")
 
 async def start_service():
-
     # Bot wird in die API übergeben
     set_bot(bot)
     start_tracking(bot)
+    
     # Konfiguriert Server 
     if IP is None or PORT is None:
         print("[ERROR] main.py Line 75 | Bot couldn't boot because IP is None OR PORT is NONE")
