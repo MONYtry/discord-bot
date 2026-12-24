@@ -7,6 +7,7 @@ const serverId = new URLSearchParams(window.location.search).get("id");
 
 async function getServer() {
     const servernameText = document.getElementById("serverName") as HTMLParagraphElement;
+
     try {
         // Falls keine Server-ID gefunden wurde
         checkServerID();
@@ -93,6 +94,13 @@ async function getSettings()
                 }
             });
 
+        if (!response.ok) {
+            console.error("Settings-Fehler:", response.status);
+            console.error("Antwort:", await response.text());
+            console.error("Retry-After:", response.headers.get("Retry-After"));
+            return;
+        }
+
         // Antwort
         const antwort = await response.json();
         
@@ -117,7 +125,7 @@ async function getSettings()
         const Input_Ticket = document.getElementById("Input_Ticket") as HTMLInputElement;
         if (!Input_Ticket)
             return;
-        Input_Ticket.value = antwort.tickets_enabled;
+        
 
         const Input_Admin_Perm_Roles = document.getElementById("Input_Admin_Perm_Roles") as HTMLInputElement;
         if (!Input_Admin_Perm_Roles)
@@ -322,4 +330,5 @@ function setupEvents()
     });
 }
 setupEvents();
+
 getServer();

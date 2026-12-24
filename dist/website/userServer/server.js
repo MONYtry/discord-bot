@@ -74,6 +74,12 @@ async function getSettings() {
                 "Content-Type": "application/json"
             }
         });
+        if (!response.ok) {
+            console.error("Settings-Fehler:", response.status);
+            console.error("Antwort:", await response.text());
+            console.error("Retry-After:", response.headers.get("Retry-After"));
+            return;
+        }
         // Antwort
         const antwort = await response.json();
         // Kleiner Dynamischer String zur Anzeige für Ticket_Status
@@ -94,7 +100,6 @@ async function getSettings() {
         const Input_Ticket = document.getElementById("Input_Ticket");
         if (!Input_Ticket)
             return;
-        Input_Ticket.value = antwort.tickets_enabled;
         const Input_Admin_Perm_Roles = document.getElementById("Input_Admin_Perm_Roles");
         if (!Input_Admin_Perm_Roles)
             return;

@@ -7,6 +7,7 @@ from api.main import app,set_bot
 import asyncio
 import uvicorn
 from api.tracking import start_tracking
+from api.main import DiscordCache
 
 # Läd geheimnisse
 load_dotenv()
@@ -85,8 +86,10 @@ async def start_service():
     # Discord-Bot und Server gleichzeitig Starten
     await asyncio.gather(
         bot.start(TOKEN),
-        server.serve()
+        server.serve(),
+        DiscordCache.autoclear()
     )
+
 # Damit nicht der gesamte Bot instant gestartet wird
 if __name__ == "__main__":
     asyncio.run(start_service())

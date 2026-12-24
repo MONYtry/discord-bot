@@ -1,3 +1,4 @@
+from __future__ import annotations
 import os
 import time
 
@@ -10,7 +11,7 @@ from urllib.parse import urlencode
 from starlette.middleware.sessions import SessionMiddleware
 import secrets
 from dotenv import load_dotenv
-
+import asyncio
 from typing import Optional
 
 from api.database import (
@@ -66,6 +67,86 @@ bot = None
 start_time = None
 saved_tokens = []
 
+# Key is token, Value is Cached Result
+cacheList: dict[str, DiscordCache] = {}
+CACHE_TIME = 60 # seconds
+RETRY_DELAY = 0.1 # seconds
+CACHE_CLEAR_TIME = 1 # minutes
+
+class DiscordCache:
+    def __init__(self, token: str):
+        self.token = token
+        self.cachedResponse: Optional[httpx.Response] = None
+        self.cacheValidUntil: int = 0
+        self.lock = asyncio.Lock()
+
+    @staticmethod
+    async def autoclear():
+        global cacheList
+        print("Auto-Clear wurde gestartet " + str(cacheList))
+        while (True):
+            await asyncio.sleep(60 * CACHE_CLEAR_TIME)
+            cacheList.clear()
+            print("Globale-Cache wurde gecleared")
+
+    @staticmethod # <- wird genutzt um es ohne self aufzurufen
+    def getCache(token: str) -> DiscordCache:
+        # Wenn der Token innerhalb der Liste ist
+        if token in cacheList.keys():
+            return cacheList.get(token)
+        
+        # Erstellt anhand des Tokens eine cache
+        cache = DiscordCache(token)
+        
+        # Fügt die Cache der Liste hinzu
+        cacheList[token] = cache
+        return cache
+
+    # Definiert eine Variable (Lesen)
+    def getCacheTimeRemaining(self) -> bool:
+        return self.cacheValidUntil - time.time()
+    
+    # Definierung von der Nutzung der Variable (Schreiben)
+    def setCacheTimeRemaining(self, remaining: int):
+        # Holt sich die aktuelle Zeit und rechnet übrige Zeit hinzu
+        self.cacheValidUntil = time.time() + remaining
+
+    # -> definiert das es eine httpx.Response zurück gibt
+    async def getGuildResponse(self) -> httpx.Response:
+        async with self.lock:
+            # Falls etwas gecached ist und auch Zeit noch nicht abgelaufen ist
+            if not self.cachedResponse is None and self.getCacheTimeRemaining() >= 0:
+                return self.cachedResponse
+            
+            # Erneutes cachen 
+            response = await self._fetchResponse()
+
+            # Falls es erfolgreich ist
+            self.cachedResponse = response
+            self.setCacheTimeRemaining(CACHE_TIME)
+        return response
+
+    async def _fetchResponse(self) -> httpx.Response:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                "https://discord.com/api/v10/users/@me/guilds",
+                headers={"Authorization": f"Bearer {self.token}"}
+            )
+        # Falls Rate-Limited wird
+        if response.status_code == 429:
+            # Holt sich den Value (Retry-After) als Float, nutzung eines default-values
+            retry_after: float = float(response.headers.get("Retry-After", 0))
+            if retry_after <= 0:
+                print("[DiscordCache]: WARING: Retry-After <= 0")
+
+            # Wartet solange Rate-Limitiert ist
+            print(f"[DiscordCache]: Retrying fetch after {retry_after + RETRY_DELAY} seconds")
+            await asyncio.sleep(retry_after + RETRY_DELAY)
+            
+            # Fetched antwort
+            response = await self._fetchResponse()
+        return response
+
 def set_bot(discord_bot):
     global bot,start_time
     bot = discord_bot
@@ -82,7 +163,7 @@ def set_bot(discord_bot):
 # "/" = standard request (home)
 @app.get("/")
 def home(): # home() wird aufgerufen sobald API gecalled wird
-    return{"message": "API läuft!"}
+    return{"message": "API erreichbar!"}
 
 
 def getTime():
@@ -194,7 +275,7 @@ def guilds():
 def commands():
 
     if getBotOnline() is False:
-        return
+        return {"message": "Hey it looks like the Bot isn't reachable"}
     
     command_list = []
 
@@ -252,11 +333,10 @@ async def auth_logging(request: Request):
     discord_url = "https://discord.com/oauth2/authorize?" + urlencode(parameter)
     return RedirectResponse(discord_url)
 
+
 @app.get("/auth/callback")
 async def auth_callback(request: Request, code: str | None = None, error: str | None = None):
-    if error:
-        raise HTTPException(status_code=400, detail=f"An OAUTH error occurred{error}")
-    if code is None:
+    if error or code is None:
         raise HTTPException(status_code=400, detail=f"An OAUTH error occurred{error}")
 
     # Nullpointer Vermeiden
@@ -296,14 +376,13 @@ async def auth_callback(request: Request, code: str | None = None, error: str | 
         token_data = token_response.json()
         
         # Holt sich den Accsess Token aus der Antwort
-        accsess_token = token_data["access_token"]
-        saved_tokens.append(accsess_token)
+        access_token = token_data["access_token"]
+        saved_tokens.append(access_token)
 
         user_response = await client.get(
             "https://discord.com/api/v10/users/@me",
-            headers= {"Authorization": f"Bearer {accsess_token}"}
-        )
-
+            headers= {"Authorization": f"Bearer {access_token}"})
+    
         if user_response.status_code != 200:
             raise HTTPException(status_code=400,detail=f"Etwas ist schief gelaufen")
         
@@ -316,8 +395,26 @@ async def auth_callback(request: Request, code: str | None = None, error: str | 
             "id": user_data["id"],
             "username": user_data["username"],
             "avatar": user_data.get("avatar"),
-            "saved_token": accsess_token
+            "saved_token": access_token
         }
+        
+        # Setzt die erhaltenen Server in die Client-Side Cache
+        response = await DiscordCache.getCache(access_token).getGuildResponse()
+
+        if response.status_code != 200:
+            raise HTTPException(status_code=502, detail="Discord Guild API Fehler")
+
+        response = response.json()
+        request.session["discord_guilds"] = []
+
+        for guild in response:
+            # Prüft ob die Person Owner und ob der Bot auf diesem ist
+            if guild["owner"] and bot.get_guild(int(guild["id"])) is not None:
+                request.session["discord_guilds"].append(
+                    {
+                        "id": guild["id"],
+                        "owner": guild["owner"]
+                    })
 
         # Schickt Nutzer zurück auf die Startseite 
         return RedirectResponse(url=f"{FRONTEND_URL}/website/dashboard/dashboard.html")
@@ -346,15 +443,10 @@ async def getUserGuilds(request: Request):
     if not access_token:
         raise HTTPException(status_code=401, detail="Access Token fehlt")
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            "https://discord.com/api/v10/users/@me/guilds",
-            headers={
-                "Authorization": f"Bearer {access_token}"
-            })
+    response = await DiscordCache.getCache(access_token).getGuildResponse()
 
-        if response.status_code != 200:
-            raise HTTPException(status_code=502, detail=f"Discord API Fehler: {response.status_code}")
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Discord API Fehler: {response.status_code}")
 
     # Erstellt leeren Array
     all_guilds = []
@@ -504,6 +596,10 @@ def to_str_list(values):
     # Gibt Final Value zurück
     return final_value
 
+
+
+settings_cache = {}
+
 @app.get("/servers/{guild_id}/settings")
 async def getSettings(guild_id: str, request: Request):
     user = request.session.get("discord_user")
@@ -514,6 +610,8 @@ async def getSettings(guild_id: str, request: Request):
     exception = await isOwner(guild_id, user)
     if exception:
         raise exception
+    if guild_id in settings_cache:
+        return settings_cache[guild_id]
     
     status_channel_id = get_value_channel(guild_id, "BOT_STATUS_CHANNEL_ID")
     welcome_channel_id = get_value_channel(guild_id, "WELCOME_CHANNEL_ID")
@@ -535,7 +633,7 @@ async def getSettings(guild_id: str, request: Request):
     join_roles = get_role_id_list(guild_id, "join_roles")
     team_roles = get_role_id_list(guild_id, "team_roles")
 
-    return {
+    settings = {
         "apply_channel_id": to_str(apply_channel_id),
         "TEAMLIST_CHANNEL_ID": to_str(TEAMLIST_CHANNEL_ID),
         "statusInput": to_str(status_channel_id),
@@ -554,27 +652,28 @@ async def getSettings(guild_id: str, request: Request):
         "join_roles": to_str_list(join_roles),
         "team_roles": to_str_list(team_roles)
     }
+    
+    settings_cache[guild_id] = settings
+    return settings
 
 # Nutzung von -> Optional[HTTPException] 
 # Um entweder HTTPException zurück zu geben oder None
 # Fancy Schreibweise für HTTPException | None
 async def isOwner(guild_id: int, user: dict) -> Optional[HTTPException]:
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            "https://discord.com/api/v10/users/@me/guilds",
-            headers={
-                "Authorization": f"Bearer {user['saved_token']}"
-                })
-
+    response = await DiscordCache.getCache(user['saved_token']).getGuildResponse()
+    
     if response.status_code != 200:
         # 429 = Rate Limit
         if response.status_code == 429:
+            test = response.json()
+            print(test.get("retry_after", -1))
             return HTTPException(status_code=429, detail="Rate Limit Reached")
-
-        # print(f"Status Code: {response.status_code}\nContents: {response.content.decode('UTF-8', errors='ignore')}")
+        
+        print(f"Status Code: {response.status_code}\nContents: {response.content.decode('UTF-8', errors='ignore')}")
         return HTTPException(status_code=502, detail="Discord API Fehler")
     
     is_owner = False
+    # Geht durch alle zurückgegbenen Server und überprüft ob der Nutzer Inhaber des Servers ist
     for guild in response.json():
         if guild["id"] == guild_id and guild["owner"]:
             is_owner = True
