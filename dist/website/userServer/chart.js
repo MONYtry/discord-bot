@@ -1,67 +1,49 @@
+import { Chart } from "chart.js/auto";
 import { backend_port, ip } from "../config.js";
-
-const ctx = document.getElementById("he");
 const chartServerId = new URLSearchParams(window.location.search).get("id");
-
 const statsURL = `http://${ip}:${backend_port}/stats/${chartServerId}?minutes=5`;
-
+const ctx = document.getElementById("he");
 let chart = null;
-
 async function getMemberHistory() {
-    try 
-    {
-        if (!chartServerId) throw new Error("Keine Server-ID in der URL gefunden!");
-
+    try {
+        if (!chartServerId)
+            throw new Error("Keine Server-ID in der URL gefunden!");
         const response = await fetch(statsURL, {
-             credentials: "include" 
+            credentials: "include"
         });
-
-        if (!response.ok) throw new Error(`API-Fehler: ${response.status}`);
-
+        if (!response.ok)
+            throw new Error(`API-Fehler: ${response.status}`);
         const result = await response.json();
-        
         return result.history || [];
-    } 
-    catch (error) 
-    {
+    }
+    catch (error) {
         console.error("Fehler beim Laden der Statistik:", error);
         return [];
     }
 }
-
-async function createDiagram() 
-{
-    
+async function createDiagram() {
     const entries = await getMemberHistory();
     const labels = [];
-    if (entries == null)
-    {
+    if (entries == null) {
         console.log("Es wurden keine Einträge gefunden");
         if (!chart)
             return;
-
-        chart.data.datasets[0].data = 0;
+        chart.data.datasets[0].data = [];
         chart.update();
         return;
     }
-
     // Geht durch alle Einträge
-    for (var i = 0; i < entries.length; i++)
-    {
+    for (var i = 0; i < entries.length; i++) {
         // Fügt die Uhrzeit ein
-        labels.push(entries[i].date.slice(11,16));
+        labels.push(entries[i].date.slice(11, 16));
     }
-
     // Erstellt leeres Objekt
     const memberCounts = [];
-    
     // Geht durch alle Einträge
-    for (var i = 0; i < entries.length; i++)
-    {
+    for (var i = 0; i < entries.length; i++) {
         // Setzt Member-Anzahl
-        memberCounts.push(entries[i].member_count); 
+        memberCounts.push(entries[i].member_count);
     }
-
     // Falls Chart bereits exisitiert, nur updaten
     if (chart) {
         chart.data.labels = labels;
@@ -70,20 +52,19 @@ async function createDiagram()
         chart.update();
         return;
     }
-
     // Erstellung des Charts mit Chart.js :)
     chart = new Chart(ctx, {
         type: "line",
         data: {
             labels: labels,
             datasets: [{
-                label: "Servermitglieder",
-                data: memberCounts,
-                borderColor: "#5865F2",
-                backgroundColor: "#5865F233",
-                fill: true,
-                tension: 0.3
-            }]
+                    label: "Servermitglieder",
+                    data: memberCounts,
+                    borderColor: "#5865F2",
+                    backgroundColor: "#5865F233",
+                    fill: true,
+                    tension: 0.3
+                }]
         },
         options: {
             scales: {
@@ -100,7 +81,5 @@ async function createDiagram()
         }
     });
 }
-
-
 createDiagram();
-setInterval(createDiagram, 120_000); // jede 2te Minute aktualisieren
+setInterval(createDiagram, 120000); // jede 2te Minute aktualisieren

@@ -4,15 +4,14 @@ import time
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import RedirectResponse
-
 import httpx
+
 from urllib.parse import urlencode
 from starlette.middleware.sessions import SessionMiddleware
 import secrets
-
-import sqlite3
 from dotenv import load_dotenv
 
+from typing import Optional
 
 from api.database import (
     DB_PATH,
@@ -29,7 +28,6 @@ from api.database import (
     get_trusted_urls,
     set_trusted_urls
 )
-
 
 load_dotenv()
 CLIENT_ID = os.getenv("DISCORD_CLIENT_ID")
@@ -353,14 +351,14 @@ async def getUserGuilds(request: Request):
             "https://discord.com/api/v10/users/@me/guilds",
             headers={
                 "Authorization": f"Bearer {access_token}"
-            }
-        )
+            })
 
         if response.status_code != 200:
             raise HTTPException(status_code=502, detail=f"Discord API Fehler: {response.status_code}")
 
     # Erstellt leeren Array
     all_guilds = []
+
     # Holt sich die Antwort als Dictanary
     user_guilds = response.json()
 
@@ -389,29 +387,12 @@ async def save_settings(guild_id: str, request: Request):
     if not user:
         raise HTTPException(status_code=401, detail="Nicht eingeloggt")
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            "https://discord.com/api/v10/users/@me/guilds",
-            headers={
-                "Authorization": f"Bearer {user['saved_token']}"
-                }
-        )
-
-    if response.status_code != 200:
-        raise HTTPException(status_code=502, detail="Discord API Fehler")
-    
-    is_owner = False
-    for guild in response.json():
-        if guild["id"] == guild_id and guild["owner"]:
-            is_owner = True
-            break
-
-    if not is_owner:
-        raise HTTPException(status_code=403, detail="Keine Berechtigung")
+    # Variable wird gesetzt mit der gegebenen exception
+    exception = await isOwner(guild_id, user)
+    if exception:
+        raise exception
 
     data = await request.json()
-
-
 
     # Bestehende Einstellungen speichern
     tickets_enabled = data.get("tickets_enabled")
@@ -453,7 +434,6 @@ async def save_settings(guild_id: str, request: Request):
     set_value_channel(guild_id, "BAN_CHANNEL_ID", ban_channel_id)
     set_value_channel(guild_id, "JOIN_LEAVE_LOG_CHANNEL_ID", join_leave_log_channel_id)
     set_value_channel(guild_id, "TIMEOUT_LOG_CHANNEL", timeout_channel_id)
-    
 
     # Direkt aus SQLite zurücklesen
     admin_perm_role = get_role_id_list(guild_id, "admin_perm_roles")
@@ -490,7 +470,6 @@ async def save_settings(guild_id: str, request: Request):
         "team_roles": [str(teamRole) for teamRole in team_role]
     }
 
-
 def to_str(value):
     # Falls die DatenBank eine ganze Zeile (Tuple) zurückgibt nur den Wert nehmen
     if isinstance(value, (tuple, list)):
@@ -525,13 +504,16 @@ def to_str_list(values):
     # Gibt Final Value zurück
     return final_value
 
-
-
-
 @app.get("/servers/{guild_id}/settings")
 async def getSettings(guild_id: str, request: Request):
-    if not request.session.get("discord_user"):
+    user = request.session.get("discord_user")
+    if not user:
         raise HTTPException(status_code=401, detail="Nicht eingeloggt")
+
+    # Variable wird gesetzt mit der gegebenen exception
+    exception = await isOwner(guild_id, user)
+    if exception:
+        raise exception
     
     status_channel_id = get_value_channel(guild_id, "BOT_STATUS_CHANNEL_ID")
     welcome_channel_id = get_value_channel(guild_id, "WELCOME_CHANNEL_ID")
@@ -553,7 +535,6 @@ async def getSettings(guild_id: str, request: Request):
     join_roles = get_role_id_list(guild_id, "join_roles")
     team_roles = get_role_id_list(guild_id, "team_roles")
 
-
     return {
         "apply_channel_id": to_str(apply_channel_id),
         "TEAMLIST_CHANNEL_ID": to_str(TEAMLIST_CHANNEL_ID),
@@ -573,3 +554,33 @@ async def getSettings(guild_id: str, request: Request):
         "join_roles": to_str_list(join_roles),
         "team_roles": to_str_list(team_roles)
     }
+
+# Nutzung von -> Optional[HTTPException] 
+# Um entweder HTTPException zurück zu geben oder None
+# Fancy Schreibweise für HTTPException | None
+async def isOwner(guild_id: int, user: dict) -> Optional[HTTPException]:
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            "https://discord.com/api/v10/users/@me/guilds",
+            headers={
+                "Authorization": f"Bearer {user['saved_token']}"
+                })
+
+    if response.status_code != 200:
+        # 429 = Rate Limit
+        if response.status_code == 429:
+            return HTTPException(status_code=429, detail="Rate Limit Reached")
+
+        # print(f"Status Code: {response.status_code}\nContents: {response.content.decode('UTF-8', errors='ignore')}")
+        return HTTPException(status_code=502, detail="Discord API Fehler")
+    
+    is_owner = False
+    for guild in response.json():
+        if guild["id"] == guild_id and guild["owner"]:
+            is_owner = True
+            break
+
+    if not is_owner:
+        return HTTPException(status_code=403, detail="Keine Berechtigung")
+    
+    return None

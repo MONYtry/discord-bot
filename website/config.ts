@@ -10,6 +10,7 @@ export const backend_port = "8800";
 export const status = "/stats";
 export const auth = "/auth"
 export const callback = "/auth/callback";
+export const loginPath = "/auth/login";
 
 export const MESSAGE_LOG = "[LOG]";
 export const MESSAGE_ERROR = "[LOG]";

@@ -9,3 +9,5 @@ etc.
 *.sqlite
 *.sqlite3
 .database/
+
+node_modules

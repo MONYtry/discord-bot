@@ -1,11 +1,18 @@
-import { api, auth, clientID, MESSAGE_LOG, MESSAGE_ERROR, ELEMENT_NOT_FOUND } from "../config.js";
+import { api, auth, clientID, MESSAGE_LOG, MESSAGE_ERROR, ELEMENT_NOT_FOUND, frontend, loginPath } from "../config.js";
 async function loadProfile() {
-    const response = await fetch(api + auth + "/me", {
-        credentials: "include"
-    });
-    if (!response.ok) {
-        console.log("Du bist nicht Angemeldet, bitte melde dich zuerst an!");
-        return false;
+    let response;
+    try {
+        response = await fetch(api + auth + "/me", {
+            credentials: "include"
+        });
+        if (!response.ok) {
+            console.log("Du bist nicht Angemeldet, bitte melde dich zuerst an!");
+            return false;
+        }
+    }
+    catch (error) {
+        console.error(`${MESSAGE_ERROR} Konnte nicht fetchen`);
+        return;
     }
     const user = await response.json();
     loadGuilds();
@@ -79,14 +86,33 @@ async function refreshProfile() {
         console.log(`${MESSAGE_ERROR} ${ELEMENT_NOT_FOUND}`);
         return;
     }
+    const actions = document.getElementById("actions");
+    actions?.replaceChildren();
     // Cleart den gesamten Inhalt
     guilds.replaceChildren();
     profile.replaceChildren();
+    const returnButton = document.createElement("a");
+    returnButton.textContent = "Go Back";
+    returnButton.href = frontend + "/website/landingPage/landingPage.html";
+    returnButton.classList = "btn primary";
+    actions?.appendChild(returnButton);
     console.log(`${MESSAGE_LOG} Profil wurde neugeladen!`);
     if (!await loadProfile()) {
         console.log(`${MESSAGE_ERROR} Profil konnte nicht geladen werden`);
         const refreshButton = document.getElementById("refreshButton");
         refreshButton?.remove();
+        const logoutButton = document.getElementById("logoutButton");
+        logoutButton?.remove();
+        const loginButton = document.createElement("a");
+        loginButton.href = api + loginPath;
+        loginButton.classList = "btn primary";
+        loginButton.textContent = "Login";
+        const parent = document.getElementById("actions");
+        parent?.appendChild(loginButton);
+        const infoText = document.createElement("p");
+        infoText.textContent = "Bitte melde dich zuvor an!";
+        infoText.id = "infotext";
+        document.body.appendChild(infoText);
     }
     else {
         const refreshButton = document.createElement("button");
@@ -96,27 +122,37 @@ async function refreshProfile() {
         refreshButton.addEventListener("click", () => {
             refreshProfile();
         });
+        const addBotButton = document.createElement("a");
+        addBotButton.textContent = "Add Bot";
+        addBotButton.classList = "btn";
+        addBotButton.id = "addBot";
+        addBotButton.href = clientID;
+        const logoutButton = document.createElement("button");
+        logoutButton.id = "logoutButton";
+        logoutButton.classList = "btn";
+        logoutButton.textContent = "Logout";
+        logoutButton.addEventListener("click", () => {
+            logout();
+        });
         const parent = document.getElementById("actions");
+        if (!parent) {
+            console.error("Element #actions nicht gefunden!");
+            return;
+        }
+        parent?.appendChild(logoutButton);
+        parent?.appendChild(addBotButton);
         parent?.appendChild(refreshButton);
+        const infoText = document.getElementById("infotext");
+        infoText?.remove();
     }
 }
 function hookEvents() {
     const loginButton = document.getElementById("loginButton");
-    const addBot = document.getElementById("addBot");
-    const refreshButton = document.getElementById("refreshButton");
-    const logoutButton = document.getElementById("logoutButton");
-    if (!addBot || !loginButton || !refreshButton || !logoutButton) {
+    if (!loginButton) {
         console.log(`${MESSAGE_ERROR} ${ELEMENT_NOT_FOUND}`);
         return;
     }
-    refreshButton.addEventListener("click", () => {
-        refreshProfile();
-    });
     loginButton.href = api + "/auth/login";
-    addBot.href = clientID;
-    logoutButton.addEventListener("click", () => {
-        logout();
-    });
 }
 hookEvents();
 refreshProfile();
