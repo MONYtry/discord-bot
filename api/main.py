@@ -46,7 +46,7 @@ app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,
     same_site="lax",
-    max_age=3600,
+    max_age=2592000, # 30 Tage
     https_only=False
 )
 
@@ -62,6 +62,8 @@ app.add_middleware(
     allow_credentials=True
 )
 
+# Type of Request.session, new definition to make it less confusing
+Session: type = dict[str, any]
 
 bot = None
 start_time = None
@@ -308,6 +310,69 @@ def member_stats(guild_id: str, minutes: int = 5):
         "history": history
     }
 
+# Gibt ein neues access token von discord zurück
+# Wenn der refresh fehlschlägt gibt die Funktion None zurück
+async def refresh_discord_session_token(session: Session) -> Optional[str]:
+
+    discord_user = session.get("discord_user", None)
+    if discord_user is None:
+        return None
+
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            "https://discord.com/api/oauth2/token",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": discord_user.get("refresh_token", "")
+            },
+            auth=(CLIENT_ID, CLIENT_SECRET)
+        )
+
+    # Refresh Fehlgeschlagen
+    if response.status_code != 200:
+
+        # refresh request wurde von discord abgelehnt
+        if response.status_code == 400 and response.json().get("error", None) == "invalid_grant":
+            # die aktuelle session löschen, user muss sich neu anmelden
+            session["discord_user"] = None
+
+        return None
+
+    data = response.json()
+
+    # Speichern vom access token
+    access_token = data.get("access_token", None)
+    refresh_token = data.get("refresh_token", None)
+    if access_token is None or refresh_token is None:
+        # Access token oder refresh token nicht gegeben, wir brechen ab
+        return None
+    discord_user["saved_token"] = access_token
+    discord_user["refresh_token"] = refresh_token
+
+    # Timestamp, wann das neue token abläuft
+    expires_at = time.time() + data.get("expires_in", 0)
+    discord_user["access_token_expires_at"] = expires_at
+
+    session["discord_user"] = discord_user
+    return access_token
+
+# Gibt das aktuelle access token zurrück, und refresht es falls nötig
+async def get_access_token(session: Session) -> Optional[str]:
+
+    discord_user = session.get("discord_user", None)
+    if discord_user is None:
+        return None
+
+    expires_in = discord_user.get("access_token_expires_at", 0) - time.time()
+    if expires_in >= 300:
+        # Wenn das aktuelle token mehr als 5 minuten übrig hat geben wir es direkt zurrück
+        return discord_user.get("saved_token", None)
+
+    # Wir returnen das neue token
+    # discord_user wird in der funktion geupdated also müssen wir das hier nicht machen
+    return await refresh_discord_session_token(session)
+
 @app.get("/auth/login")
 async def auth_logging(request: Request):
 
@@ -395,7 +460,9 @@ async def auth_callback(request: Request, code: str | None = None, error: str | 
             "id": user_data["id"],
             "username": user_data["username"],
             "avatar": user_data.get("avatar"),
-            "saved_token": access_token
+            "saved_token": access_token,
+            "access_token_expires_at": time.time() + token_data.get("expires_in", 0),
+            "refresh_token": token_data.get("refresh_token", None)
         }
         
         # Setzt die erhaltenen Server in die Client-Side Cache
@@ -438,10 +505,10 @@ async def getUserGuilds(request: Request):
     if not user:
         raise HTTPException(status_code=401, detail="Nicht angemeldet")
     # Holt sich den savedToken aus der Session
-    access_token = user.get("saved_token")
+    access_token = await get_access_token(request.session)
 
     if not access_token:
-        raise HTTPException(status_code=401, detail="Access Token fehlt")
+        raise HTTPException(status_code=401, detail="Access Token ungültig")
 
     response = await DiscordCache.getCache(access_token).getGuildResponse()
 
@@ -480,7 +547,7 @@ async def save_settings(guild_id: str, request: Request):
         raise HTTPException(status_code=401, detail="Nicht eingeloggt")
 
     # Variable wird gesetzt mit der gegebenen exception
-    exception = await isOwner(guild_id, user)
+    exception = await isOwner(guild_id, request.session)
     if exception:
         raise exception
 
@@ -607,7 +674,7 @@ async def getSettings(guild_id: str, request: Request):
         raise HTTPException(status_code=401, detail="Nicht eingeloggt")
 
     # Variable wird gesetzt mit der gegebenen exception
-    exception = await isOwner(guild_id, user)
+    exception = await isOwner(guild_id, request.session)
     if exception:
         raise exception
     if guild_id in settings_cache:
@@ -659,8 +726,12 @@ async def getSettings(guild_id: str, request: Request):
 # Nutzung von -> Optional[HTTPException] 
 # Um entweder HTTPException zurück zu geben oder None
 # Fancy Schreibweise für HTTPException | None
-async def isOwner(guild_id: int, user: dict) -> Optional[HTTPException]:
-    response = await DiscordCache.getCache(user['saved_token']).getGuildResponse()
+async def isOwner(guild_id: int, session: Session) -> Optional[HTTPException]:
+    access_token = await get_access_token(session)
+    if access_token is None:
+        return HTTPException(status_code=401, detail="Access Token ungültig")
+
+    response = await DiscordCache.getCache(access_token).getGuildResponse()
     
     if response.status_code != 200:
         # 429 = Rate Limit
@@ -683,3 +754,19 @@ async def isOwner(guild_id: int, user: dict) -> Optional[HTTPException]:
         return HTTPException(status_code=403, detail="Keine Berechtigung")
     
     return None
+
+# eine testfunktion um das automatische refreshen vom discord token zu testen
+# @app.post("/test/set_access_token_time")
+# async def test(request: Request, new_time: Optional[str] = None):
+#     if new_time is None or not new_time.isnumeric():
+#         return HTTPException(status_code=400, detail="time parameter fehlt")
+#
+#     discord_user = request.session.get("discord_user", None)
+#     if discord_user is None:
+#         return HTTPException(status_code=401, detail="Unauthorized")
+#
+#     old_expire_time = discord_user["access_token_expires_at"]
+#     discord_user["access_token_expires_at"] = time.time() + int(new_time)
+#     request.session["discord_user"] = discord_user
+#
+#     return {"message": f"Vorher: {old_expire_time}, Nacher: {discord_user['access_token_expires_at']}"}
