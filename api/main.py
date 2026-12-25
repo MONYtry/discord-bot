@@ -494,8 +494,16 @@ async def get_current_user(request: Request):
     if user is None:
         raise HTTPException(status_code=401, detail="Nicht angemeldet")
 
+    # Filtert für nur auserwählte daten weiter
+    # die tokens sollten wir nicht übertragen
+    filtered_user_data = {
+        "id": user.get("id"),
+        "username": user.get("username"),
+        "avatar": user.get("avatar")
+    }
+
     # Gibt die Nutzer-Daten zurück
-    return user
+    return filtered_user_data
 
 @app.get("/auth/guilds")
 async def getUserGuilds(request: Request):
@@ -534,7 +542,28 @@ async def getUserGuilds(request: Request):
     return all_guilds
 
 @app.post("/auth/logout")
-async def get_current_user(request: Request):
+async def logout_user(request: Request):
+    discord_user = request.session.get("discord_user", None)
+
+    # Keine userdaten gespeichert
+    if discord_user is None:
+        # Löscht alles aus der Session
+        request.session.clear()
+        return {"message": "Session storage cleared"}
+    
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            "https://discord.com/api/oauth2/token/revoke",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data={"token": discord_user.get("refresh_token", "")},
+            auth=(CLIENT_ID, CLIENT_SECRET)
+        )
+    
+    if response.is_success:
+        # Löscht alles aus der Session
+        request.session.clear()
+        return {"message": "Erfolgreich ausgeloggt und token revoked"}
+
     # Löscht alles aus der Session
     request.session.clear()
     return {"message": "Erfolgreich ausgeloggt"}
